@@ -26,12 +26,46 @@ function saveUiState(){
 
 const OLD_KEY="torihiki-note-v01";
 const IMPORT_BACKUP_KEY="torihiki-note-v03-pre-import-backup";
+const TEMPLATE_KEY="torihiki-note-templates-v1";
+let templates=loadTemplates();
+let templateView=false;
 
 const $=id=>document.getElementById(id);
+function loadTemplates(){
+  try{const raw=localStorage.getItem(TEMPLATE_KEY);const parsed=raw?JSON.parse(raw):[];return Array.isArray(parsed)?parsed.filter(x=>x&&typeof x==="object"&&typeof x.body==="string").map((x,i)=>({id:String(x.id||`tpl-${i}`),name:String(x.name||"名称未設定"),category:["募集","取引","その他"].includes(x.category)?x.category:"その他",body:x.body,updated:String(x.updated||"")})):[]}catch(e){return []}
+}
+function saveTemplates(){try{localStorage.setItem(TEMPLATE_KEY,JSON.stringify(templates));return true}catch(e){alert("定型文を保存できませんでした。ブラウザの空き容量をご確認ください。");return false}}
+function renderTemplates(){
+  const list=$("templateList");if(!list)return;
+  const q=($("templateSearch")?.value||"").trim().toLocaleLowerCase("ja-JP");
+  const cat=$("templateCategoryFilter")?.value||"all";
+  const rows=templates.filter(t=>(cat==="all"||t.category===cat)&&(!q||`${t.name} ${t.body}`.toLocaleLowerCase("ja-JP").includes(q)));
+  if(!rows.length){list.innerHTML=`<div class="template-empty">${templates.length?"条件に合う定型文がありません。":"定型文はまだ登録されていません。<br>「＋ 定型文を追加」から登録できます。"}</div>`;return}
+  list.innerHTML=rows.map(t=>`<article class="template-card" data-template-id="${esc(t.id)}"><div class="template-card-head"><div><span class="template-category">${esc(t.category)}</span><h3>${esc(t.name)}</h3></div><button class="template-edit" type="button" data-edit-template="${esc(t.id)}">編集</button></div><p class="template-preview">${esc(t.body)}</p><div class="template-card-actions"><button class="template-copy" type="button" data-copy-template="${esc(t.id)}">コピー</button></div></article>`).join("");
+}
+function openTemplateEditor(t=null){
+  $("templateDialogTitle").textContent=t?"定型文を編集":"定型文を追加";
+  $("templateId").value=t?.id||"";$("templateName").value=t?.name||"";$("templateCategory").value=t?.category||"募集";$("templateBody").value=t?.body||"";
+  $("deleteTemplateBtn").classList.toggle("hide",!t);$("templateDlg").showModal();
+}
+async function copyTemplate(id){
+  const t=templates.find(x=>x.id===id);if(!t)return;
+  try{
+    if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(t.body)}
+    else{const area=document.createElement("textarea");area.value=t.body;area.style.position="fixed";area.style.opacity="0";document.body.appendChild(area);area.select();const ok=document.execCommand("copy");area.remove();if(!ok)throw new Error("copy failed")}
+    const btn=document.querySelector(`[data-copy-template="${CSS.escape(id)}"]`);if(btn){const old=btn.textContent;btn.textContent="コピーしました！";setTimeout(()=>{if(btn.isConnected)btn.textContent=old},1300)}
+  }catch(e){alert("コピーできませんでした。本文を編集画面からコピーしてください。")}
+}
+function setAppTab(which){
+  templateView=which==="templates";$("tradesView").classList.toggle("hide",templateView);$("templatesView").classList.toggle("hide",!templateView);
+  $("tradesTab").classList.toggle("active",!templateView);$("templatesTab").classList.toggle("active",templateView);
+  $("new").classList.toggle("hide",templateView);if(templateView)renderTemplates();
+}
+
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
-const post=["DM確認中","内容確定","発送待ち","発送済み","到着確認","完了"];
-const meet=["DM確認中","内容確定","受け渡し待ち","完了"];
+const post=["----","DM確認中","内容確定","発送待ち","発送済み","到着確認","完了"];
+const meet=["----","DM確認中","内容確定","受け渡し待ち","完了"];
 const fields=["id","type","delivery","status","name","xid","items","myShip","theirShip","shipping","tracking","meetDate","meetTime","meetPlace","price","postage","paid","addressExchanged","longTerm","longYear","longMonth","longPeriod","memo"];
 
 let archiveView=false;
@@ -845,6 +879,7 @@ function fresh(){
   $("id").value="";
   $("delivery").value=eventView?"手渡し":"郵送";
   statusOptions(false);
+  $("status").value="DM確認中";
   $("title").textContent="新しい取引";
   $("registeredAt").textContent="";
   $("registeredAt").classList.add("hide");
@@ -1028,7 +1063,7 @@ $("filter").onchange=()=>{
 };
 
 $("export").onclick=()=>{
-  const blob=new Blob([JSON.stringify({app:"torihiki-note",version:4,trades:data},null,2)],{type:"application/json"});
+  const blob=new Blob([JSON.stringify({app:"torihiki-note",version:5,trades:data,templates},null,2)],{type:"application/json"});
   const a=document.createElement("a");
   a.href=URL.createObjectURL(blob);
   a.download="torihiki-note.json";
@@ -1076,11 +1111,36 @@ $("import").onchange=async e=>{
     }
 
     data=normalized;
+    if(Array.isArray(parsed?.templates)){templates=parsed.templates.filter(x=>x&&typeof x.body==="string");saveTemplates();}
     render();
+    renderTemplates();
   }catch(err){
     alert("読み込めないファイルです。");
   }
   e.target.value="";
+};
+
+$("tradesTab").onclick=()=>setAppTab("trades");
+$("templatesTab").onclick=()=>setAppTab("templates");
+$("addTemplateBtn").onclick=()=>openTemplateEditor();
+$("closeTemplateDlg").onclick=()=>$("templateDlg").close();
+$("templateSearch").oninput=renderTemplates;
+$("templateCategoryFilter").onchange=renderTemplates;
+$("templateList").addEventListener("click",e=>{
+  const edit=e.target.closest("[data-edit-template]");if(edit){const t=templates.find(x=>x.id===edit.dataset.editTemplate);if(t)openTemplateEditor(t);return}
+  const copy=e.target.closest("[data-copy-template]");if(copy)copyTemplate(copy.dataset.copyTemplate);
+});
+$("saveTemplateBtn").onclick=()=>{
+  const name=$("templateName").value.trim(),body=$("templateBody").value.trim();
+  if(!name){alert("タイトルを入力してください。");$("templateName").focus();return}
+  if(!body){alert("本文を入力してください。");$("templateBody").focus();return}
+  const id=$("templateId").value;const item={id:id||`tpl-${Date.now()}-${Math.random().toString(36).slice(2,8)}`,name,category:$("templateCategory").value,body,updated:new Date().toISOString()};
+  if(id){const i=templates.findIndex(x=>x.id===id);if(i>=0)templates[i]=item;else templates.unshift(item)}else templates.unshift(item);
+  if(saveTemplates()){$("templateDlg").close();renderTemplates()}
+};
+$("deleteTemplateBtn").onclick=()=>{
+  const id=$("templateId").value;if(!id||!confirm("この定型文を削除しますか？"))return;
+  templates=templates.filter(x=>x.id!==id);if(saveTemplates()){$("templateDlg").close();renderTemplates()}
 };
 
 try{

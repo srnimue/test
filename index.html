@@ -9,7 +9,7 @@
   <link href="./favicon.png" rel="icon" type="image/png"/>
   <link href="./favicon.ico" rel="icon"/>
   <link href="./apple-touch-icon.png" rel="apple-touch-icon"/>
-  <link href="styles.css?v=101tag" rel="stylesheet"/>
+  <link href="styles.css?v=103template" rel="stylesheet"/>
  </head>
  <body>
   <header>
@@ -30,7 +30,12 @@
     ＋ 新しい取引
    </button>
   </header>
+  <nav class="app-tabs" aria-label="メインメニュー">
+   <button class="app-tab active" id="tradesTab" type="button">取引一覧</button>
+   <button class="app-tab" id="templatesTab" type="button">定型文</button>
+  </nav>
   <main>
+   <section id="tradesView">
    <div class="summary-row">
     <div id="stats">
     </div>
@@ -83,7 +88,29 @@
    </div>
    <div id="cards">
    </div>
+   </section>
+   <section id="templatesView" class="hide">
+    <div class="templates-head">
+     <div><h2>定型文</h2><p>よく使う募集文や取引メッセージを登録して、ワンタップでコピーできます。</p></div>
+     <button id="addTemplateBtn" type="button">＋ 定型文を追加</button>
+    </div>
+    <div class="template-tools">
+     <input id="templateSearch" placeholder="タイトル・本文を検索">
+     <select id="templateCategoryFilter"><option value="all">すべてのカテゴリ</option><option value="募集">募集</option><option value="取引">取引</option><option value="その他">その他</option></select>
+    </div>
+    <div id="templateList"></div>
+   </section>
   </main>
+  <dialog id="templateDlg" class="template-dialog">
+   <form method="dialog">
+    <div class="dialog-head"><h2 id="templateDialogTitle">定型文を追加</h2><button aria-label="閉じる" class="closebtn" id="closeTemplateDlg" type="button">×</button></div>
+    <input id="templateId" type="hidden">
+    <label>タイトル<input id="templateName" maxlength="60" placeholder="例：初回のお声がけ"></label>
+    <label>カテゴリ<select id="templateCategory"><option>募集</option><option>取引</option><option>その他</option></select></label>
+    <label>本文<textarea id="templateBody" rows="8" maxlength="10000" placeholder="コピーしたい文章を入力"></textarea></label>
+    <div class="template-form-actions"><button id="saveTemplateBtn" type="button">保存</button><button id="deleteTemplateBtn" class="danger-link hide" type="button">削除</button></div>
+   </form>
+  </dialog>
   <dialog class="help-dialog" id="helpDlg">
    <div class="dialog-head">
     <h2>
@@ -383,7 +410,7 @@
     <input accept=".json" id="import" type="file"/>
    </label>
   </footer>
-  <script src="app.js?v=102tag">
+  <script src="app.js?v=103template">
   </script>
  </body>
 </html>
